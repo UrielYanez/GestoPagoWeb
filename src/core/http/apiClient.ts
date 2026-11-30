@@ -94,7 +94,7 @@ export function setActiveSessionFlag(active: boolean): void {
 
 export const apiClient = axios.create({
   baseURL: ENV.API_BASE_URL,
-  timeout: 25000,
+  timeout: 60000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
