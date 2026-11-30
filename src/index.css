@@ -1,0 +1,84 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@layer base {
+  :root,
+  :host {
+    --accent: #FFC93C;
+    --accent-foreground: #2B2D31;
+    --focus: #FFC93C;
+    --field-border-width: 1px;
+    --radius: 0.625rem;
+  }
+
+  :root,
+  .light,
+  [data-theme="light"] {
+    color-scheme: light;
+    --background: #F8F9FA;
+    --foreground: #2B2D31;
+    --surface: #FFFFFF;
+    --surface-foreground: #2B2D31;
+    --surface-secondary: #F1F2F4;
+    --surface-secondary-foreground: #2B2D31;
+    --surface-tertiary: #E7E9EC;
+    --surface-tertiary-foreground: #2B2D31;
+    --overlay: #FFFFFF;
+    --overlay-foreground: #2B2D31;
+    --border: #D9DADC;
+    --separator: #D9DADC;
+    --muted: #5C6068;
+    --default: #ECEEEF;
+    --default-foreground: #2B2D31;
+    --field-background: #FFFFFF;
+    --field-foreground: #2B2D31;
+    --field-placeholder: #737780;
+    --field-border: #D9DADC;
+    --accent-hover: #F5BA1F;
+    --accent-soft: color-mix(in srgb, #FFC93C 22%, transparent);
+    --accent-soft-foreground: #2B2D31;
+    --accent-soft-hover: color-mix(in srgb, #FFC93C 32%, transparent);
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --background: #1E2023;
+    --foreground: #F3F4F6;
+    --surface: #2B2D31;
+    --surface-foreground: #F3F4F6;
+    --surface-secondary: #34373D;
+    --surface-secondary-foreground: #F3F4F6;
+    --surface-tertiary: #3E4148;
+    --surface-tertiary-foreground: #F3F4F6;
+    --overlay: #2B2D31;
+    --overlay-foreground: #F3F4F6;
+    --border: #3E4148;
+    --separator: #3E4148;
+    --muted: #D9DADC;
+    --default: #34373D;
+    --default-foreground: #F3F4F6;
+    --field-background: #232529;
+    --field-foreground: #F3F4F6;
+    --field-placeholder: #A1A5AE;
+    --field-border: #3E4148;
+    --accent-hover: #FFD35E;
+    --accent-soft: color-mix(in srgb, #FFC93C 18%, transparent);
+    --accent-soft-foreground: #FFC93C;
+    --accent-soft-hover: color-mix(in srgb, #FFC93C 28%, transparent);
+  }
+
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}
