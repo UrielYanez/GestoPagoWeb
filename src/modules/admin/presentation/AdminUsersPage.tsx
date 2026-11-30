@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Card,
+  Chip,
   FieldError,
   Input,
   Label,
@@ -12,7 +13,18 @@ import {
   TextField,
   toast,
 } from '@heroui/react';
-import { ShieldPlus, Unlock, UserCog, UserPlus, Users } from 'lucide-react';
+import {
+  Activity,
+  LogOut,
+  QrCode,
+  ShieldCheck,
+  ShieldPlus,
+  Unlock,
+  UserCog,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/core/auth/AuthContext';
 import { extractApiError } from '@/core/http/apiClient';
@@ -24,6 +36,7 @@ import {
   SEXO_OPTIONS,
   stripEmptyOptionals,
   validateAdminUserForm,
+  validateEmail,
   validatePassword,
   validateRegisterForm,
   type RegisterFormInput,
@@ -70,9 +83,18 @@ const INITIAL_CLIENT_FORM: RegisterFormInput = {
 export function AdminUsersPage() {
   const { session } = useAuth();
   const [users, setUsers] = useState<UsuarioResponseDto[]>([]);
+
   const [correoFiltro, setCorreoFiltro] = useState('');
+  const [clienteIdFiltro, setClienteIdFiltro] = useState('');
+  const [rolFiltro, setRolFiltro] = useState<'TODOS' | RolUsuario>('TODOS');
+  const [activoFiltro, setActivoFiltro] = useState<'TODOS' | 'TRUE' | 'FALSE'>('TODOS');
+  const [bloqueadoFiltro, setBloqueadoFiltro] = useState<'TODOS' | 'TRUE' | 'FALSE'>('TODOS');
+  const [totpFiltro, setTotpFiltro] = useState<'TODOS' | 'TRUE' | 'FALSE'>('TODOS');
+  const [sesionFiltro, setSesionFiltro] = useState<'TODOS' | 'TRUE' | 'FALSE'>('TODOS');
+
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -84,10 +106,13 @@ export function AdminUsersPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [editUser, setEditUser] = useState<UsuarioResponseDto | null>(null);
+  const [editCorreo, setEditCorreo] = useState('');
+  const [editCorreoError, setEditCorreoError] = useState<string | null>(null);
   const [editRol, setEditRol] = useState<RolUsuario>('CLIENTE');
   const [editActivo, setEditActivo] = useState(true);
   const [editDesbloquear, setEditDesbloquear] = useState(true);
   const [editForzarCierre, setEditForzarCierre] = useState(false);
+  const [editResetear2fa, setEditResetear2fa] = useState(false);
   const [editNuevaPassword, setEditNuevaPassword] = useState('');
   const [editPassError, setEditPassError] = useState<string | null>(null);
 
@@ -95,22 +120,34 @@ export function AdminUsersPage() {
   const [clientForm, setClientForm] = useState<RegisterFormInput>(INITIAL_CLIENT_FORM);
   const [clientErrors, setClientErrors] = useState<ValidationErrors>({});
 
+  const parseTri = (v: 'TODOS' | 'TRUE' | 'FALSE'): boolean | undefined =>
+    v === 'TODOS' ? undefined : v === 'TRUE';
+
   const loadUsers = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
+      const parsedCli = clienteIdFiltro.trim() ? Number(clienteIdFiltro.trim()) : undefined;
       const res = await adminApi.searchUsers({
         correo: correoFiltro.trim() || undefined,
+        clienteId: parsedCli && Number.isFinite(parsedCli) ? parsedCli : undefined,
+        rol: rolFiltro === 'TODOS' ? undefined : rolFiltro,
+        activo: parseTri(activoFiltro),
+        bloqueado: parseTri(bloqueadoFiltro),
+        totpHabilitado: parseTri(totpFiltro),
+        sesionActiva: parseTri(sesionFiltro),
         page,
         size: 15,
       });
       setUsers(res.contenido || []);
       setTotalPages(res.totalPaginas || 0);
+      setTotalElements(res.totalElementos || 0);
     } catch (err) {
       const info = extractApiError(err);
       if (info.status === 404) {
         setUsers([]);
         setTotalPages(0);
+        setTotalElements(0);
       } else {
         setErrorMsg(info.message);
         setUsers([]);
@@ -118,12 +155,29 @@ export function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [correoFiltro, page]);
+  }, [correoFiltro, clienteIdFiltro, rolFiltro, activoFiltro, bloqueadoFiltro, totpFiltro, sesionFiltro, page]);
 
   useEffect(() => {
     const t = setTimeout(() => void loadUsers(), 200);
     return () => clearTimeout(t);
   }, [loadUsers]);
+
+  const handleQuickAction = async (
+    u: UsuarioResponseDto,
+    patch: { desbloquear?: boolean; forzarCierreSesion?: boolean; resetear2fa?: boolean },
+    okTitle: string,
+  ) => {
+    setSubmitting(true);
+    try {
+      await adminApi.updateUser({ id: u.id, ...patch });
+      toast.success(okTitle, { description: u.correo });
+      await loadUsers();
+    } catch (err) {
+      toast.danger('No se pudo completar la acción', { description: extractApiError(err).message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +207,11 @@ export function AdminUsersPage() {
   const handleUpdateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editUser) return;
+    const mailErr = validateEmail(editCorreo);
+    if (mailErr) {
+      setEditCorreoError(mailErr);
+      return;
+    }
     if (editNuevaPassword.trim()) {
       const passErr = validatePassword(editNuevaPassword);
       if (passErr) {
@@ -164,10 +223,12 @@ export function AdminUsersPage() {
     try {
       await adminApi.updateUser({
         id: editUser.id,
+        correo: editCorreo.trim() !== editUser.correo ? editCorreo.trim() : undefined,
         rol: editRol,
         activo: editActivo,
         desbloquear: editDesbloquear,
         forzarCierreSesion: editForzarCierre,
+        resetear2fa: editResetear2fa,
         nuevaPassword: editNuevaPassword.trim() || undefined,
       });
       setEditUser(null);
@@ -210,6 +271,17 @@ export function AdminUsersPage() {
     }
   };
 
+  const resetFilters = () => {
+    setCorreoFiltro('');
+    setClienteIdFiltro('');
+    setRolFiltro('TODOS');
+    setActivoFiltro('TODOS');
+    setBloqueadoFiltro('TODOS');
+    setTotpFiltro('TODOS');
+    setSesionFiltro('TODOS');
+    setPage(0);
+  };
+
   const isSelfEdit = Boolean(
     editUser && session?.correo && editUser.correo.toLowerCase() === session.correo.toLowerCase(),
   );
@@ -218,9 +290,9 @@ export function AdminUsersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Gestión de Usuarios y Administradores</h1>
+          <h1 className="text-2xl font-bold">Gestión de Usuarios, Roles y Seguridad</h1>
           <p className="text-sm text-[var(--muted)]">
-            Administra roles (`CLIENTE` / `ADMIN`), activa o desactiva cuentas, desbloquea intentos fallidos y crea nuevos perfiles.
+            {totalElements} usuario(s) · Supervisa sesiones activas (WEB/MÓVIL), bloqueos y vinculación Google Authenticator.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -244,22 +316,149 @@ export function AdminUsersPage() {
             }}
           >
             <ShieldPlus className="h-4 w-4" />
-            Crear usuario ADMIN
+            Crear usuario / ADMIN
           </Button>
         </div>
       </div>
 
-      <TextField variant="secondary" className="max-w-md">
-        <Label>Buscar por correo electrónico</Label>
-        <Input
-          value={correoFiltro}
-          placeholder="Ej. @outlook.com o @gmail.com"
-          onChange={(e) => {
-            setCorreoFiltro(e.target.value);
-            setPage(0);
-          }}
-        />
-      </TextField>
+      <Card className="border border-[var(--border)] bg-[var(--surface)]">
+        <Card.Content className="space-y-3 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <TextField variant="secondary">
+              <Label>Correo electrónico</Label>
+              <Input
+                value={correoFiltro}
+                placeholder="Ej. @outlook.com o @gmail.com"
+                onChange={(e) => {
+                  setCorreoFiltro(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </TextField>
+
+            <TextField variant="secondary">
+              <Label>ID Cliente</Label>
+              <Input
+                type="number"
+                min={1}
+                value={clienteIdFiltro}
+                placeholder="Ej. 12"
+                onChange={(e) => {
+                  setClienteIdFiltro(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </TextField>
+
+            <Select
+              fullWidth
+              variant="secondary"
+              selectedKey={rolFiltro}
+              onSelectionChange={(k) => {
+                setRolFiltro(String(k || 'TODOS') as 'TODOS' | RolUsuario);
+                setPage(0);
+              }}
+            >
+              <Label>Rol</Label>
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="TODOS" textValue="Todos">Todos<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="ADMIN" textValue="ADMIN">Administradores<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="CLIENTE" textValue="CLIENTE">Clientes<ListBox.ItemIndicator /></ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <Select
+              fullWidth
+              variant="secondary"
+              selectedKey={activoFiltro}
+              onSelectionChange={(k) => {
+                setActivoFiltro(String(k || 'TODOS') as 'TODOS' | 'TRUE' | 'FALSE');
+                setPage(0);
+              }}
+            >
+              <Label>Estado de cuenta</Label>
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="TODOS" textValue="Todos">Todos<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="TRUE" textValue="Activos">Solo activos<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="FALSE" textValue="Inactivos">Solo inactivos<ListBox.ItemIndicator /></ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <Select
+              fullWidth
+              variant="secondary"
+              selectedKey={bloqueadoFiltro}
+              onSelectionChange={(k) => {
+                setBloqueadoFiltro(String(k || 'TODOS') as 'TODOS' | 'TRUE' | 'FALSE');
+                setPage(0);
+              }}
+            >
+              <Label>Bloqueo por intentos</Label>
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="TODOS" textValue="Todos">Todos<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="TRUE" textValue="Bloqueados">Solo bloqueados<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="FALSE" textValue="Sin bloqueo">Sin bloqueo<ListBox.ItemIndicator /></ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <Select
+              fullWidth
+              variant="secondary"
+              selectedKey={totpFiltro}
+              onSelectionChange={(k) => {
+                setTotpFiltro(String(k || 'TODOS') as 'TODOS' | 'TRUE' | 'FALSE');
+                setPage(0);
+              }}
+            >
+              <Label>Google Authenticator (2FA)</Label>
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="TODOS" textValue="Todos">Todos<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="TRUE" textValue="Vinculado">QR Vinculado<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="FALSE" textValue="Pendiente QR">Pendiente de escanear<ListBox.ItemIndicator /></ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <Select
+              fullWidth
+              variant="secondary"
+              selectedKey={sesionFiltro}
+              onSelectionChange={(k) => {
+                setSesionFiltro(String(k || 'TODOS') as 'TODOS' | 'TRUE' | 'FALSE');
+                setPage(0);
+              }}
+            >
+              <Label>Sesión simultánea</Label>
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="TODOS" textValue="Todas">Todas<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="TRUE" textValue="En línea">Con sesión activa<ListBox.ItemIndicator /></ListBox.Item>
+                  <ListBox.Item id="FALSE" textValue="Sin sesión">Sin sesión activa<ListBox.ItemIndicator /></ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+
+            <div className="flex items-end">
+              <Button type="button" variant="ghost" size="sm" onPress={resetFilters}>
+                <X className="h-3.5 w-3.5" />
+                Limpiar filtros
+              </Button>
+            </div>
+          </div>
+        </Card.Content>
+      </Card>
 
       {errorMsg && (
         <Alert status="warning">
@@ -279,55 +478,116 @@ export function AdminUsersPage() {
           description="No se encontraron usuarios con los criterios de búsqueda proporcionados."
         />
       ) : (
-        <Card className="border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+        <Card className="overflow-hidden border border-[var(--border)] bg-[var(--surface)]">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--border)] bg-[var(--surface-secondary)] text-xs uppercase text-[var(--muted)]">
                 <tr>
                   <th className="px-4 py-3">ID / Cliente</th>
-                  <th className="px-4 py-3">Correo</th>
-                  <th className="px-4 py-3">Rol</th>
-                  <th className="px-4 py-3">Estado</th>
-                  <th className="px-4 py-3">Creación</th>
-                  <th className="px-4 py-3 text-right">Acciones</th>
+                  <th className="px-4 py-3">Correo / Rol</th>
+                  <th className="px-4 py-3">Seguridad (Estado / 2FA)</th>
+                  <th className="px-4 py-3">Sesión en vivo</th>
+                  <th className="px-4 py-3 text-right">Acciones rápidas</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td className="px-4 py-3 font-mono text-xs">
-                      U:{u.id} {u.clienteId ? `· C:${u.clienteId}` : '· Sin perfil cliente'}
-                    </td>
-                    <td className="px-4 py-3 font-medium">{u.correo}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={u.rol} />
+                      U:{u.id} {u.clienteId ? `· C:${u.clienteId}` : '· Sin cliente'}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <StatusBadge status={u.activo} />
-                        {u.bloqueado && <StatusBadge status="BLOQUEADA" />}
+                      <p className="font-medium">{u.correo}</p>
+                      <div className="mt-1">
+                        <StatusBadge status={u.rol} />
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[var(--muted)]">
-                      {formatDateTime(u.fechaCreacion)}
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge status={u.activo} />
+                        {u.bloqueado && <StatusBadge status="BLOQUEADA" />}
+                        <Chip color={u.totpHabilitado ? 'success' : 'warning'} variant="soft" size="sm">
+                          <Chip.Label>{u.totpHabilitado ? '2FA OK' : 'QR Pendiente'}</Chip.Label>
+                        </Chip>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">
+                        Alta: {formatDateTime(u.fechaCreacion)}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {u.sesionActiva ? (
+                        <div>
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                            <Activity className="h-3.5 w-3.5" />
+                            Activa ({u.plataformaActiva || 'WEB'})
+                          </span>
+                          <p className="text-[11px] text-[var(--muted)]">{formatDateTime(u.fechaInicioSesion)}</p>
+                        </div>
+                      ) : (
+                        <span className="text-[var(--muted)]">Desconectado</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onPress={() => {
-                          setEditUser(u);
-                          setEditRol(u.rol);
-                          setEditActivo(u.activo);
-                          setEditDesbloquear(Boolean(u.bloqueado));
-                          setEditForzarCierre(false);
-                          setEditNuevaPassword('');
-                          setEditPassError(null);
-                        }}
-                      >
-                        <UserCog className="h-3.5 w-3.5" />
-                        Administrar
-                      </Button>
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {u.bloqueado && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            isDisabled={submitting}
+                            aria-label="Desbloquear usuario"
+                            onPress={() => void handleQuickAction(u, { desbloquear: true }, 'Usuario desbloqueado')}
+                          >
+                            <Unlock className="h-3.5 w-3.5 text-emerald-500" />
+                          </Button>
+                        )}
+                        {u.sesionActiva && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            isDisabled={submitting}
+                            aria-label="Forzar cierre de sesión"
+                            onPress={() =>
+                              void handleQuickAction(u, { forzarCierreSesion: true }, 'Sesión remota cerrada')
+                            }
+                          >
+                            <LogOut className="h-3.5 w-3.5 text-red-500" />
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          isDisabled={submitting}
+                          aria-label="Restablecer QR 2FA"
+                          onPress={() =>
+                            void handleQuickAction(
+                              u,
+                              { resetear2fa: true },
+                              '2FA restablecido (mostrará nuevo QR al entrar)',
+                            )
+                          }
+                        >
+                          <QrCode className="h-3.5 w-3.5 text-[#b38600] dark:text-[#FFC93C]" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => {
+                            setEditUser(u);
+                            setEditCorreo(u.correo);
+                            setEditCorreoError(null);
+                            setEditRol(u.rol);
+                            setEditActivo(u.activo);
+                            setEditDesbloquear(Boolean(u.bloqueado));
+                            setEditForzarCierre(false);
+                            setEditResetear2fa(false);
+                            setEditNuevaPassword('');
+                            setEditPassError(null);
+                          }}
+                        >
+                          <UserCog className="h-3.5 w-3.5" />
+                          Editar
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -364,21 +624,13 @@ export function AdminUsersPage() {
                 <Modal.Body className="space-y-4">
                   <TextField isRequired isInvalid={Boolean(createErrors.correo)} variant="secondary">
                     <Label>Correo electrónico</Label>
-                    <Input
-                      type="email"
-                      value={newCorreo}
-                      onChange={(e) => setNewCorreo(e.target.value)}
-                    />
+                    <Input type="email" value={newCorreo} onChange={(e) => setNewCorreo(e.target.value)} />
                     {createErrors.correo && <FieldError>{createErrors.correo}</FieldError>}
                   </TextField>
 
                   <TextField isRequired isInvalid={Boolean(createErrors.password)} variant="secondary">
                     <Label>Contraseña segura</Label>
-                    <Input
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
+                    <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                     {createErrors.password && <FieldError>{createErrors.password}</FieldError>}
                   </TextField>
 
@@ -390,10 +642,7 @@ export function AdminUsersPage() {
                     onSelectionChange={(k) => setNewRol(String(k || 'ADMIN') as RolUsuario)}
                   >
                     <Label>Rol asignado</Label>
-                    <Select.Trigger>
-                      <Select.Value />
-                      <Select.Indicator />
-                    </Select.Trigger>
+                    <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                     <Select.Popover>
                       <ListBox>
                         {ROL_OPTIONS.map((op) => (
@@ -445,6 +694,20 @@ export function AdminUsersPage() {
                       </Alert.Content>
                     </Alert>
                   )}
+
+                  <TextField isRequired isInvalid={Boolean(editCorreoError)} variant="secondary">
+                    <Label>Correo electrónico</Label>
+                    <Input
+                      type="email"
+                      value={editCorreo}
+                      onChange={(e) => {
+                        setEditCorreo(e.target.value);
+                        setEditCorreoError(null);
+                      }}
+                    />
+                    {editCorreoError && <FieldError>{editCorreoError}</FieldError>}
+                  </TextField>
+
                   <Select
                     fullWidth
                     isDisabled={isSelfEdit}
@@ -453,10 +716,7 @@ export function AdminUsersPage() {
                     onSelectionChange={(k) => setEditRol(String(k || 'CLIENTE') as RolUsuario)}
                   >
                     <Label>Rol del usuario</Label>
-                    <Select.Trigger>
-                      <Select.Value />
-                      <Select.Indicator />
-                    </Select.Trigger>
+                    <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                     <Select.Popover>
                       <ListBox>
                         {ROL_OPTIONS.map((op) => (
@@ -489,6 +749,15 @@ export function AdminUsersPage() {
                     <Switch.Content className="inline-flex cursor-pointer items-center gap-2.5">
                       <Switch.Control><Switch.Thumb /></Switch.Control>
                       <Label className="cursor-pointer">Cerrar sesión activa inmediatamente</Label>
+                    </Switch.Content>
+                  </Switch>
+
+                  <Switch isSelected={editResetear2fa} onChange={setEditResetear2fa}>
+                    <Switch.Content className="inline-flex cursor-pointer items-center gap-2.5">
+                      <Switch.Control><Switch.Thumb /></Switch.Control>
+                      <Label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#FFC93C]" /> Restablecer QR de Google Authenticator
+                      </Label>
                     </Switch.Content>
                   </Switch>
 
