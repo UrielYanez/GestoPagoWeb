@@ -6,7 +6,10 @@ import type {
   ClienteResponseDto,
   ComprobantePagoResponseDto,
   CuentaResponseDto,
+  HistorialDepositosRequestDto,
+  HistorialDepositosResponseDto,
   PaginatedResponse,
+  ProductStatus,
   RolUsuario,
   UsuarioResponseDto,
 } from '@/shared/types/api';
@@ -27,6 +30,14 @@ export const adminApi = {
     return res.data.datos;
   },
 
+  async changeProductsStatus(idsProducto: string[], status: ProductStatus) {
+    const res = await apiClient.patch<ApiResponse<number>>('/admin/productos/cambiar-estado', {
+      idsProducto,
+      status,
+    });
+    return res.data;
+  },
+
   async deleteProduct(idProducto: string) {
     const res = await apiClient.post<ApiResponse<void>>('/admin/productos/eliminar', { idProducto });
     return res.data;
@@ -37,7 +48,17 @@ export const adminApi = {
     return res.data;
   },
 
-  async searchUsers(payload: { correo?: string; clienteId?: number; activo?: boolean; page?: number; size?: number }) {
+  async searchUsers(payload: {
+    correo?: string;
+    clienteId?: number;
+    rol?: RolUsuario;
+    activo?: boolean;
+    bloqueado?: boolean;
+    totpHabilitado?: boolean;
+    sesionActiva?: boolean;
+    page?: number;
+    size?: number;
+  }) {
     const res = await apiClient.post<ApiResponse<PaginatedResponse<UsuarioResponseDto>>>('/usuarios/buscar', payload);
     return res.data.datos;
   },
@@ -49,10 +70,12 @@ export const adminApi = {
 
   async updateUser(payload: {
     id: number;
+    correo?: string;
     rol?: RolUsuario;
     activo?: boolean;
     desbloquear?: boolean;
     forzarCierreSesion?: boolean;
+    resetear2fa?: boolean;
     nuevaPassword?: string;
   }) {
     const res = await apiClient.patch<ApiResponse<UsuarioResponseDto>>('/admin/usuarios/actualizar', payload);
@@ -74,7 +97,22 @@ export const adminApi = {
     return res.data;
   },
 
-  async searchAccounts(payload: { numeroCuenta?: string; clienteId?: number; estatus?: string; page?: number; size?: number }) {
+  async reactivateClient(id: number) {
+    const res = await apiClient.post<ApiResponse<ClienteResponseDto>>('/admin/clientes/reactivar', { id });
+    return res.data.datos;
+  },
+
+  async searchAccounts(payload: {
+    numeroCuenta?: string;
+    clienteId?: number;
+    estatus?: string;
+    titular?: string;
+    saldoMin?: number;
+    saldoMax?: number;
+    ordenarPor?: string;
+    page?: number;
+    size?: number;
+  }) {
     const res = await apiClient.post<ApiResponse<PaginatedResponse<CuentaResponseDto>>>('/cuentas/buscar', payload);
     return res.data.datos;
   },
@@ -94,12 +132,23 @@ export const adminApi = {
     return res.data.datos;
   },
 
+  async getGlobalDeposits(payload: HistorialDepositosRequestDto) {
+    const res = await apiClient.post<ApiResponse<HistorialDepositosResponseDto>>(
+      '/cuentas/depositos/historial',
+      payload,
+    );
+    return res.data.datos;
+  },
+
   async searchTransactions(payload: {
     correo?: string;
     numeroCuenta?: string;
     estado?: string;
     upc?: string;
     idProducto?: string;
+    busqueda?: string;
+    montoMin?: number;
+    montoMax?: number;
     fechaInicio?: string;
     fechaFin?: string;
     page?: number;
@@ -109,6 +158,11 @@ export const adminApi = {
       '/admin/transacciones/buscar',
       payload,
     );
+    return res.data.datos;
+  },
+
+  async conciliateTransaction(upc: string) {
+    const res = await apiClient.post<ApiResponse<ComprobantePagoResponseDto>>('/pagos/conciliar', { upc });
     return res.data.datos;
   },
 };

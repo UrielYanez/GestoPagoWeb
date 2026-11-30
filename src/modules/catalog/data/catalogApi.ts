@@ -16,6 +16,7 @@ export interface CatalogSearchParams {
   precioMax?: number;
   soloMontoAbierto?: boolean;
   incluirInactivos?: boolean;
+  estado?: 'TODOS' | 'ACTIVE' | 'INACTIVE';
   ordenarPor?: string;
   page?: number;
   size?: number;
