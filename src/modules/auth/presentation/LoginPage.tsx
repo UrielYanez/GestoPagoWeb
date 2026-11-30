@@ -39,6 +39,7 @@ export function LoginPage() {
   const [conflictPlatform, setConflictPlatform] = useState<string>('OTRO_DISPOSITIVO');
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [relinkMode, setRelinkMode] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export function LoginPage() {
       const data = await authApi.login({ correo: correo.trim(), password, plataforma: 'WEB' });
       setChallengeData(data);
       setCodigo2fa('');
+      setRelinkMode(false);
       setStep(2);
       if (data.otpAuthUri && !data.totpConfigurado) {
         setQrModalOpen(true);
@@ -103,7 +105,20 @@ export function LoginPage() {
         challengeToken: challengeData.challengeToken,
         codigo2fa: codigo2fa.trim(),
         forzarCierreSesion,
+        solicitarRevincularQr: relinkMode && !forzarCierreSesion,
       });
+
+      if (sessionData.requiere2fa && sessionData.otpAuthUri) {
+        setChallengeData(sessionData);
+        setRelinkMode(false);
+        setCodigo2fa('');
+        setQrModalOpen(true);
+        toast.success('Nuevo código QR generado', {
+          description: `Escanéalo en Google Authenticator para ${sessionData.correo} e ingresa el nuevo código de 6 dígitos.`,
+        });
+        return;
+      }
+
       setAuthenticatedSession(sessionData);
       toast.success('Bienvenido a GestoPago', {
         description: 'Inicio de sesión correcto.',
@@ -122,14 +137,14 @@ export function LoginPage() {
     }
   };
 
-  const handleRecover2fa = async () => {
+  const handleRecover2fa = async (forRelink = false) => {
     if (!challengeData?.challengeToken || cooldownSeconds > 0) return;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await authApi.recover2fa({
         challengeToken: challengeData.challengeToken,
-        mostrarQr: true,
+        mostrarQr: !forRelink,
       });
       setChallengeData((prev) => ({
         ...prev,
@@ -137,12 +152,17 @@ export function LoginPage() {
         otpAuthUri: res.otpAuthUri ?? prev?.otpAuthUri,
         secretManual: res.secretManual ?? prev?.secretManual,
       }));
-      if ((res.otpAuthUri || challengeData.otpAuthUri) && !res.totpConfigurado) {
+      if (forRelink) {
+        setRelinkMode(true);
+        setCodigo2fa('');
+      } else if ((res.otpAuthUri || challengeData.otpAuthUri) && !res.totpConfigurado) {
         setQrModalOpen(true);
       }
       setCooldownSeconds(60);
-      toast.success('Código enviado al correo', {
-        description: 'Revisa tu bandeja de entrada o usa el QR mostrado.',
+      toast.success(forRelink ? 'Código de revinculación enviado' : 'Código enviado al correo', {
+        description: forRelink
+          ? `Ingresa el código recibido en ${challengeData.correo} para generar un nuevo QR.`
+          : 'Revisa tu bandeja de entrada o usa el QR mostrado.',
       });
     } catch (err) {
       const info = extractApiError(err);
@@ -249,6 +269,18 @@ export function LoginPage() {
                 </div>
               )}
 
+              {relinkMode && (
+                <Alert status="accent">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Title>Modo revinculación de Google Authenticator</Alert.Title>
+                    <Alert.Description>
+                      Ingresa el código de 6 dígitos enviado a <strong>{challengeData?.correo || correo}</strong> para generar un nuevo código QR exclusivo de esta cuenta.
+                    </Alert.Description>
+                  </Alert.Content>
+                </Alert>
+              )}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -257,7 +289,11 @@ export function LoginPage() {
                 className="space-y-4"
               >
                 <div className="flex flex-col items-center gap-2 text-center">
-                  <Label className="text-center">Código de 6 dígitos (Google Authenticator o respaldo por correo)</Label>
+                  <Label className="text-center">
+                    {relinkMode
+                      ? 'Código temporal recibido en tu correo (6 dígitos)'
+                      : 'Código de 6 dígitos (Google Authenticator o respaldo por correo)'}
+                  </Label>
                   <OtpCodeInput
                     value={codigo2fa}
                     isInvalid={Boolean(fieldErrors.codigo2fa)}
@@ -272,7 +308,11 @@ export function LoginPage() {
                 </div>
 
                 <Button type="submit" variant="primary" fullWidth isDisabled={loading || codigo2fa.length !== 6}>
-                  {loading ? 'Verificando código...' : 'Verificar e iniciar sesión'}
+                  {loading
+                    ? 'Verificando código...'
+                    : relinkMode
+                      ? 'Validar código y generar nuevo QR'
+                      : 'Verificar e iniciar sesión'}
                 </Button>
               </form>
 
@@ -283,23 +323,40 @@ export function LoginPage() {
                   size="sm"
                   onPress={() => {
                     setStep(1);
+                    setChallengeData(null);
+                    setCodigo2fa('');
+                    setQrModalOpen(false);
+                    setRelinkMode(false);
+                    setFieldErrors({});
                     setErrorMsg(null);
                   }}
                 >
                   Cambiar usuario
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  isDisabled={loading || cooldownSeconds > 0}
-                  onPress={() => void handleRecover2fa()}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  {cooldownSeconds > 0
-                    ? `Reenviar en ${cooldownSeconds}s`
-                    : 'Enviar código de respaldo al correo'}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isDisabled={loading || cooldownSeconds > 0}
+                    onPress={() => void handleRecover2fa(false)}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {cooldownSeconds > 0
+                      ? `Reenviar en ${cooldownSeconds}s`
+                      : 'Código al correo'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isDisabled={loading || cooldownSeconds > 0}
+                    onPress={() => void handleRecover2fa(true)}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    Revincular QR
+                  </Button>
+                </div>
               </div>
             </div>
           )}
@@ -329,8 +386,12 @@ export function LoginPage() {
                 </Modal.Heading>
               </Modal.Header>
               <Modal.Body className="space-y-4">
+                <div className="rounded-xl border border-[#FFC93C]/40 bg-[#FFC93C]/10 px-3 py-2 text-xs">
+                  Cuenta: <strong>{challengeData?.correo || correo}</strong>{' '}
+                  ({challengeData?.rol === 'ADMIN' ? 'Administrador' : 'Cuenta personal'})
+                </div>
                 <p className="text-sm text-[var(--muted)]">
-                  Escanea este código QR desde Google Authenticator (compatible con cuentas Gmail, Outlook y Hotmail) para generar tus códigos temporales de acceso.
+                  Escanea este código QR desde Google Authenticator (el emisor distingue automáticamente tu dominio y rol para no sobrescribir tus otras cuentas).
                 </p>
                 {challengeData?.otpAuthUri && (
                   <div className="flex justify-center">
