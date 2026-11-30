@@ -192,6 +192,11 @@ export interface UsuarioResponseDto {
   rol: RolUsuario;
   activo: boolean;
   bloqueado?: boolean;
+  totpHabilitado?: boolean;
+  sesionActiva?: boolean;
+  plataformaActiva?: string;
+  intentosFallidosAuth?: number;
+  fechaInicioSesion?: string;
   bloqueadoHasta?: string;
   fechaCreacion?: string;
   fechaActualizacion?: string;
@@ -200,15 +205,27 @@ export interface UsuarioResponseDto {
 export interface AdminResumenResponseDto {
   totalClientes: number;
   clientesActivos: number;
+  clientesInactivos?: number;
   totalUsuarios: number;
+  usuariosActivos?: number;
+  usuariosBloqueados?: number;
+  sesionesActivas?: number;
   totalAdmins: number;
   totalCuentas: number;
+  cuentasActivas?: number;
+  cuentasBloqueadas?: number;
+  cuentasInactivas?: number;
   saldoGlobalCuentas: number;
   totalTransacciones: number;
   transaccionesExitosas: number;
   transaccionesRechazadas: number;
   transaccionesPendientes: number;
+  montoTotalTransaccionesExitosas?: number;
+  totalDepositos?: number;
+  montoTotalDepositos?: number;
   totalProductos: number;
+  productosActivos?: number;
+  productosInactivos?: number;
   catalogoDisponible: boolean;
 }
 

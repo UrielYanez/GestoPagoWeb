@@ -24,6 +24,7 @@ import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { CpAddressSelector } from '@/shared/components/CpAddressSelector';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { StatusBadge } from '@/shared/components/StatusBadge';
+import { TwoFactorSetupCard } from '@/shared/components/TwoFactorSetupCard';
 import type { ClienteResponseDto } from '@/shared/types/api';
 import { formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
 
@@ -107,6 +108,8 @@ export function ProfilePage() {
               </div>
             </Card.Content>
           </Card>
+
+          <TwoFactorSetupCard />
         </div>
       );
     }
@@ -405,6 +408,8 @@ export function ProfilePage() {
           </form>
         </Card.Content>
       </Card>
+
+      <TwoFactorSetupCard />
 
       <ConfirmDialog
         isOpen={deactivateOpen}

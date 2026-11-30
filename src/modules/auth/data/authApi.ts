@@ -10,13 +10,28 @@ export const authApi = {
     return res.data.datos;
   },
 
-  async verify2fa(payload: { challengeToken: string; codigo2fa: string; forzarCierreSesion: boolean }) {
+  async verify2fa(payload: {
+    challengeToken: string;
+    codigo2fa: string;
+    forzarCierreSesion: boolean;
+    solicitarRevincularQr?: boolean;
+  }) {
     const res = await apiClient.post<ApiResponse<LoginResponseDto>>('/auth/verificar-2fa', payload);
     return res.data.datos;
   },
 
   async recover2fa(payload: { challengeToken: string; mostrarQr: boolean }) {
     const res = await apiClient.post<ApiResponse<LoginResponseDto>>('/auth/recuperar-2fa', payload);
+    return res.data.datos;
+  },
+
+  async iniciarVinculacion2fa(password: string) {
+    const res = await apiClient.post<ApiResponse<LoginResponseDto>>('/auth/2fa/iniciar-vinculacion', { password });
+    return res.data.datos;
+  },
+
+  async confirmarVinculacion2fa(codigo2fa: string) {
+    const res = await apiClient.post<ApiResponse<LoginResponseDto>>('/auth/2fa/confirmar-vinculacion', { codigo2fa });
     return res.data.datos;
   },
 
