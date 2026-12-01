@@ -16,23 +16,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { extractApiError } from '@/core/http/apiClient';
 import {
   ESTADO_CIVIL_OPTIONS,
-  NACIONALIDAD_OPTIONS,
-  PAIS_OPTIONS,
+  INGRESO_MENSUAL_OPTIONS,
+  OCUPACION_OPTIONS,
   SEXO_OPTIONS,
   getPasswordChecklist,
   stripEmptyOptionals,
-  validateBirthDateAdult,
-  validateCodigoPostal,
-  validateCurp,
-  validateEmail,
-  validateOptionalName,
-  validatePassword,
-  validatePhone10,
-  validatePositiveNumber,
+  validateRegisterField,
   validateRegisterForm,
-  validateRequiredName,
-  validateRequiredText,
-  validateRfc,
   type RegisterFormInput,
   type ValidationErrors,
 } from '@/core/validation/validators';
@@ -40,7 +30,7 @@ import { authApi } from '@/modules/auth/data/authApi';
 import { AuthShell } from '@/modules/auth/presentation/AuthShell';
 import { CpAddressSelector } from '@/shared/components/CpAddressSelector';
 import { PasswordInput } from '@/shared/components/PasswordInput';
-import { formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
+import { parseFormattedNumber } from '@/shared/utils/format';
 
 const INITIAL_FORM: RegisterFormInput = {
   nombre: '',
@@ -80,53 +70,63 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   const updateField = (field: keyof RegisterFormInput, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) {
-      setErrors((prev) => {
-        const copy = { ...prev };
-        delete copy[field];
-        return copy;
-      });
-    }
+    const nextForm: RegisterFormInput = { ...form, [field]: value };
+    setForm(nextForm);
+    setErrors((prev) => {
+      const next = { ...prev };
+      const msg = validateRegisterField(field, nextForm);
+      if (msg) {
+        next[field] = msg;
+      } else {
+        delete next[field];
+      }
+      if (field === 'password' && (nextForm.confirmPassword || next.confirmPassword)) {
+        const confirmMsg = validateRegisterField('confirmPassword', nextForm);
+        if (confirmMsg) next.confirmPassword = confirmMsg;
+        else delete next.confirmPassword;
+      }
+      return next;
+    });
+  };
+
+  const validateFieldOnBlur = (field: keyof RegisterFormInput) => {
+    const msg = validateRegisterField(field, form);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (msg) next[field] = msg;
+      else delete next[field];
+      return next;
+    });
   };
 
   const validateCurrentStep = (targetStep: number): boolean => {
-    const stepErrors: ValidationErrors = {};
-    const add = (k: string, msg: string | null) => {
-      if (msg) stepErrors[k] = msg;
+    const stepFields: Record<number, Array<keyof RegisterFormInput>> = {
+      1: [
+        'nombre',
+        'segundoNombre',
+        'apellidoPaterno',
+        'apellidoMaterno',
+        'fechaNacimiento',
+        'curp',
+        'rfc',
+        'sexo',
+        'estadoCivil',
+      ],
+      2: [
+        'correoElectronico',
+        'password',
+        'confirmPassword',
+        'telefonoMovil',
+        'telefonoAlternativo',
+      ],
+      3: ['calle', 'numeroExterior', 'codigoPostal', 'colonia', 'municipio', 'estado'],
+      4: ['ocupacion', 'empresa', 'ingresoMensual'],
     };
 
-    if (targetStep === 1) {
-      add('nombre', validateRequiredName(form.nombre, 'El nombre'));
-      add('segundoNombre', validateOptionalName(form.segundoNombre, 'El segundo nombre'));
-      add('apellidoPaterno', validateRequiredName(form.apellidoPaterno, 'El apellido paterno'));
-      add('apellidoMaterno', validateRequiredName(form.apellidoMaterno, 'El apellido materno'));
-      add('fechaNacimiento', validateBirthDateAdult(form.fechaNacimiento));
-      add('curp', validateCurp(form.curp));
-      add('rfc', validateRfc(form.rfc));
-      add('sexo', validateRequiredText(form.sexo, 'El sexo'));
-      add('nacionalidad', validateRequiredText(form.nacionalidad, 'La nacionalidad'));
-      add('estadoCivil', validateRequiredText(form.estadoCivil, 'El estado civil'));
-    } else if (targetStep === 2) {
-      add('correoElectronico', validateEmail(form.correoElectronico));
-      add('password', validatePassword(form.password));
-      if (form.password !== form.confirmPassword) {
-        stepErrors.confirmPassword = 'Las contraseñas no coinciden.';
-      }
-      add('telefonoMovil', validatePhone10(form.telefonoMovil, true));
-      add('telefonoAlternativo', validatePhone10(form.telefonoAlternativo || '', false));
-    } else if (targetStep === 3) {
-      add('calle', validateRequiredText(form.calle, 'La calle'));
-      add('numeroExterior', validateRequiredText(form.numeroExterior, 'El número exterior'));
-      add('codigoPostal', validateCodigoPostal(form.codigoPostal));
-      add('colonia', validateRequiredText(form.colonia, 'La colonia'));
-      add('municipio', validateRequiredText(form.municipio, 'El municipio'));
-      add('estado', validateRequiredText(form.estado, 'El estado'));
-      add('pais', validateRequiredText(form.pais, 'El país'));
-    } else if (targetStep === 4) {
-      add('ocupacion', validateRequiredText(form.ocupacion, 'La ocupación'));
-      add('empresa', validateRequiredText(form.empresa, 'La empresa'));
-      add('ingresoMensual', validatePositiveNumber(form.ingresoMensual, 'El ingreso mensual'));
+    const stepErrors: ValidationErrors = {};
+    for (const f of stepFields[targetStep] || []) {
+      const msg = validateRegisterField(f, form);
+      if (msg) stepErrors[f] = msg;
     }
 
     setErrors(stepErrors);
@@ -150,7 +150,6 @@ export function RegisterPage() {
       fields.curp ||
       fields.rfc ||
       fields.sexo ||
-      fields.nacionalidad ||
       fields.estadoCivil
     ) {
       return 1;
@@ -171,8 +170,7 @@ export function RegisterPage() {
       fields.codigoPostal ||
       fields.colonia ||
       fields.municipio ||
-      fields.estado ||
-      fields.pais
+      fields.estado
     ) {
       return 3;
     }
@@ -198,6 +196,8 @@ export function RegisterPage() {
       const { confirmPassword: _confirm, ...raw } = form;
       const payload = stripEmptyOptionals({
         ...raw,
+        nacionalidad: 'MEXICANA',
+        pais: 'MEXICO',
         curp: form.curp.trim().toUpperCase(),
         rfc: form.rfc.trim().toUpperCase(),
         ingresoMensual: parseFormattedNumber(form.ingresoMensual),
@@ -268,15 +268,16 @@ export function RegisterPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {step === 1 && (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <TextField isRequired isInvalid={Boolean(errors.nombre)} variant="secondary">
                     <Label>Nombre</Label>
                     <Input
                       value={form.nombre}
                       maxLength={50}
+                      onBlur={() => validateFieldOnBlur('nombre')}
                       onChange={(e) => updateField('nombre', e.target.value)}
                     />
-                    {errors.nombre && <FieldError>{errors.nombre}</FieldError>}
+                    {errors.nombre && <FieldError className="text-xs leading-tight">{errors.nombre}</FieldError>}
                   </TextField>
 
                   <TextField isInvalid={Boolean(errors.segundoNombre)} variant="secondary">
@@ -284,9 +285,10 @@ export function RegisterPage() {
                     <Input
                       value={form.segundoNombre || ''}
                       maxLength={50}
+                      onBlur={() => validateFieldOnBlur('segundoNombre')}
                       onChange={(e) => updateField('segundoNombre', e.target.value)}
                     />
-                    {errors.segundoNombre && <FieldError>{errors.segundoNombre}</FieldError>}
+                    {errors.segundoNombre && <FieldError className="text-xs leading-tight">{errors.segundoNombre}</FieldError>}
                   </TextField>
 
                   <TextField isRequired isInvalid={Boolean(errors.apellidoPaterno)} variant="secondary">
@@ -294,9 +296,10 @@ export function RegisterPage() {
                     <Input
                       value={form.apellidoPaterno}
                       maxLength={50}
+                      onBlur={() => validateFieldOnBlur('apellidoPaterno')}
                       onChange={(e) => updateField('apellidoPaterno', e.target.value)}
                     />
-                    {errors.apellidoPaterno && <FieldError>{errors.apellidoPaterno}</FieldError>}
+                    {errors.apellidoPaterno && <FieldError className="text-xs leading-tight">{errors.apellidoPaterno}</FieldError>}
                   </TextField>
 
                   <TextField isRequired isInvalid={Boolean(errors.apellidoMaterno)} variant="secondary">
@@ -304,21 +307,23 @@ export function RegisterPage() {
                     <Input
                       value={form.apellidoMaterno}
                       maxLength={50}
+                      onBlur={() => validateFieldOnBlur('apellidoMaterno')}
                       onChange={(e) => updateField('apellidoMaterno', e.target.value)}
                     />
-                    {errors.apellidoMaterno && <FieldError>{errors.apellidoMaterno}</FieldError>}
+                    {errors.apellidoMaterno && <FieldError className="text-xs leading-tight">{errors.apellidoMaterno}</FieldError>}
                   </TextField>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
                   <TextField isRequired isInvalid={Boolean(errors.fechaNacimiento)} variant="secondary">
                     <Label>Fecha de nacimiento</Label>
                     <Input
                       type="date"
                       value={form.fechaNacimiento}
+                      onBlur={() => validateFieldOnBlur('fechaNacimiento')}
                       onChange={(e) => updateField('fechaNacimiento', e.target.value)}
                     />
-                    {errors.fechaNacimiento && <FieldError>{errors.fechaNacimiento}</FieldError>}
+                    {errors.fechaNacimiento && <FieldError className="text-xs leading-tight">{errors.fechaNacimiento}</FieldError>}
                   </TextField>
 
                   <TextField isRequired isInvalid={Boolean(errors.curp)} variant="secondary">
@@ -327,9 +332,10 @@ export function RegisterPage() {
                       value={form.curp}
                       maxLength={18}
                       placeholder="AAAA000000HAAAAAA0"
+                      onBlur={() => validateFieldOnBlur('curp')}
                       onChange={(e) => updateField('curp', e.target.value.toUpperCase())}
                     />
-                    {errors.curp && <FieldError>{errors.curp}</FieldError>}
+                    {errors.curp && <FieldError className="text-xs leading-tight">{errors.curp}</FieldError>}
                   </TextField>
 
                   <TextField isRequired isInvalid={Boolean(errors.rfc)} variant="secondary">
@@ -338,13 +344,14 @@ export function RegisterPage() {
                       value={form.rfc}
                       maxLength={13}
                       placeholder="AAAA000000AA0"
+                      onBlur={() => validateFieldOnBlur('rfc')}
                       onChange={(e) => updateField('rfc', e.target.value.toUpperCase())}
                     />
-                    {errors.rfc && <FieldError>{errors.rfc}</FieldError>}
+                    {errors.rfc && <FieldError className="text-xs leading-tight">{errors.rfc}</FieldError>}
                   </TextField>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <Select
                     isRequired
                     fullWidth
@@ -369,33 +376,7 @@ export function RegisterPage() {
                         ))}
                       </ListBox>
                     </Select.Popover>
-                    {errors.sexo && <FieldError>{errors.sexo}</FieldError>}
-                  </Select>
-
-                  <Select
-                    isRequired
-                    fullWidth
-                    variant="secondary"
-                    isInvalid={Boolean(errors.nacionalidad)}
-                    selectedKey={form.nacionalidad}
-                    onSelectionChange={(k) => updateField('nacionalidad', k ? String(k) : '')}
-                  >
-                    <Label>Nacionalidad</Label>
-                    <Select.Trigger>
-                      <Select.Value />
-                      <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover>
-                      <ListBox>
-                        {NACIONALIDAD_OPTIONS.map((op) => (
-                          <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
-                            {op.label}
-                            <ListBox.ItemIndicator />
-                          </ListBox.Item>
-                        ))}
-                      </ListBox>
-                    </Select.Popover>
-                    {errors.nacionalidad && <FieldError>{errors.nacionalidad}</FieldError>}
+                    {errors.sexo && <FieldError className="text-xs leading-tight">{errors.sexo}</FieldError>}
                   </Select>
 
                   <Select
@@ -422,7 +403,7 @@ export function RegisterPage() {
                         ))}
                       </ListBox>
                     </Select.Popover>
-                    {errors.estadoCivil && <FieldError>{errors.estadoCivil}</FieldError>}
+                    {errors.estadoCivil && <FieldError className="text-xs leading-tight">{errors.estadoCivil}</FieldError>}
                   </Select>
                 </div>
               </>
@@ -436,12 +417,13 @@ export function RegisterPage() {
                     type="email"
                     maxLength={100}
                     value={form.correoElectronico}
+                    onBlur={() => validateFieldOnBlur('correoElectronico')}
                     onChange={(e) => updateField('correoElectronico', e.target.value)}
                   />
-                  {errors.correoElectronico && <FieldError>{errors.correoElectronico}</FieldError>}
+                  {errors.correoElectronico && <FieldError className="text-xs leading-tight">{errors.correoElectronico}</FieldError>}
                 </TextField>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <TextField isRequired fullWidth isInvalid={Boolean(errors.password)} variant="secondary">
                     <Label>Contraseña</Label>
                     <PasswordInput
@@ -450,7 +432,7 @@ export function RegisterPage() {
                       placeholder="••••••••"
                       onChange={(val) => updateField('password', val)}
                     />
-                    {errors.password && <FieldError>{errors.password}</FieldError>}
+                    {errors.password && <FieldError className="text-xs leading-tight">{errors.password}</FieldError>}
                   </TextField>
 
                   <TextField isRequired fullWidth isInvalid={Boolean(errors.confirmPassword)} variant="secondary">
@@ -461,7 +443,7 @@ export function RegisterPage() {
                       placeholder="••••••••"
                       onChange={(val) => updateField('confirmPassword', val)}
                     />
-                    {errors.confirmPassword && <FieldError>{errors.confirmPassword}</FieldError>}
+                    {errors.confirmPassword && <FieldError className="text-xs leading-tight">{errors.confirmPassword}</FieldError>}
                   </TextField>
                 </div>
 
@@ -480,16 +462,17 @@ export function RegisterPage() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <TextField isRequired isInvalid={Boolean(errors.telefonoMovil)} variant="secondary">
                     <Label>Teléfono móvil (10 dígitos)</Label>
                     <Input
                       inputMode="numeric"
                       maxLength={10}
                       value={form.telefonoMovil}
+                      onBlur={() => validateFieldOnBlur('telefonoMovil')}
                       onChange={(e) => updateField('telefonoMovil', e.target.value.replace(/\D/g, '').slice(0, 10))}
                     />
-                    {errors.telefonoMovil && <FieldError>{errors.telefonoMovil}</FieldError>}
+                    {errors.telefonoMovil && <FieldError className="text-xs leading-tight">{errors.telefonoMovil}</FieldError>}
                   </TextField>
 
                   <TextField isInvalid={Boolean(errors.telefonoAlternativo)} variant="secondary">
@@ -498,11 +481,12 @@ export function RegisterPage() {
                       inputMode="numeric"
                       maxLength={10}
                       value={form.telefonoAlternativo || ''}
+                      onBlur={() => validateFieldOnBlur('telefonoAlternativo')}
                       onChange={(e) =>
                         updateField('telefonoAlternativo', e.target.value.replace(/\D/g, '').slice(0, 10))
                       }
                     />
-                    {errors.telefonoAlternativo && <FieldError>{errors.telefonoAlternativo}</FieldError>}
+                    {errors.telefonoAlternativo && <FieldError className="text-xs leading-tight">{errors.telefonoAlternativo}</FieldError>}
                   </TextField>
                 </div>
               </>
@@ -510,22 +494,27 @@ export function RegisterPage() {
 
             {step === 3 && (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
                   <div className="sm:col-span-2">
                     <TextField isRequired isInvalid={Boolean(errors.calle)} variant="secondary">
                       <Label>Calle</Label>
-                      <Input value={form.calle} onChange={(e) => updateField('calle', e.target.value)} />
-                      {errors.calle && <FieldError>{errors.calle}</FieldError>}
+                      <Input
+                        value={form.calle}
+                        onBlur={() => validateFieldOnBlur('calle')}
+                        onChange={(e) => updateField('calle', e.target.value)}
+                      />
+                      {errors.calle && <FieldError className="text-xs leading-tight">{errors.calle}</FieldError>}
                     </TextField>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 items-start gap-2">
                     <TextField isRequired isInvalid={Boolean(errors.numeroExterior)} variant="secondary">
                       <Label>No. Ext.</Label>
                       <Input
                         value={form.numeroExterior}
+                        onBlur={() => validateFieldOnBlur('numeroExterior')}
                         onChange={(e) => updateField('numeroExterior', e.target.value)}
                       />
-                      {errors.numeroExterior && <FieldError>{errors.numeroExterior}</FieldError>}
+                      {errors.numeroExterior && <FieldError className="text-xs leading-tight">{errors.numeroExterior}</FieldError>}
                     </TextField>
                     <TextField variant="secondary">
                       <Label>No. Int.</Label>
@@ -549,31 +538,41 @@ export function RegisterPage() {
                     estado: errors.estado,
                   }}
                   onChange={(patch) => {
-                    setForm((prev) => ({ ...prev, ...patch }));
+                    const nextForm = { ...form, ...patch };
+                    setForm(nextForm);
                     setErrors((prev) => {
                       const next = { ...prev };
-                      for (const k of Object.keys(patch)) delete next[k];
+                      for (const k of Object.keys(patch) as Array<keyof RegisterFormInput>) {
+                        const msg = validateRegisterField(k, nextForm);
+                        if (msg) next[k] = msg;
+                        else delete next[k];
+                      }
                       return next;
                     });
                   }}
                 />
+              </>
+            )}
 
+            {step === 4 && (
+              <div className="space-y-4">
                 <Select
                   isRequired
                   fullWidth
+                  placeholder="Selecciona tu ocupación"
                   variant="secondary"
-                  isInvalid={Boolean(errors.pais)}
-                  selectedKey={form.pais}
-                  onSelectionChange={(k) => updateField('pais', k ? String(k) : '')}
+                  isInvalid={Boolean(errors.ocupacion)}
+                  selectedKey={form.ocupacion || null}
+                  onSelectionChange={(k) => updateField('ocupacion', k ? String(k) : '')}
                 >
-                  <Label>País</Label>
+                  <Label>Ocupación</Label>
                   <Select.Trigger>
                     <Select.Value />
                     <Select.Indicator />
                   </Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      {PAIS_OPTIONS.map((op) => (
+                      {OCUPACION_OPTIONS.map((op) => (
                         <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
                           {op.label}
                           <ListBox.ItemIndicator />
@@ -581,44 +580,46 @@ export function RegisterPage() {
                       ))}
                     </ListBox>
                   </Select.Popover>
-                  {errors.pais && <FieldError>{errors.pais}</FieldError>}
+                  {errors.ocupacion && <FieldError className="text-xs leading-tight">{errors.ocupacion}</FieldError>}
                 </Select>
-              </>
-            )}
-
-            {step === 4 && (
-              <div className="space-y-4">
-                <TextField isRequired isInvalid={Boolean(errors.ocupacion)} variant="secondary">
-                  <Label>Ocupación</Label>
-                  <Input
-                    value={form.ocupacion}
-                    placeholder="Ej. Ingeniero de Software"
-                    onChange={(e) => updateField('ocupacion', e.target.value)}
-                  />
-                  {errors.ocupacion && <FieldError>{errors.ocupacion}</FieldError>}
-                </TextField>
 
                 <TextField isRequired isInvalid={Boolean(errors.empresa)} variant="secondary">
                   <Label>Empresa o negocio</Label>
                   <Input
                     value={form.empresa}
                     placeholder="Ej. Tecnología Global S.A."
+                    onBlur={() => validateFieldOnBlur('empresa')}
                     onChange={(e) => updateField('empresa', e.target.value)}
                   />
-                  {errors.empresa && <FieldError>{errors.empresa}</FieldError>}
+                  {errors.empresa && <FieldError className="text-xs leading-tight">{errors.empresa}</FieldError>}
                 </TextField>
 
-                <TextField isRequired isInvalid={Boolean(errors.ingresoMensual)} variant="secondary">
+                <Select
+                  isRequired
+                  fullWidth
+                  placeholder="Selecciona tu rango de ingreso mensual"
+                  variant="secondary"
+                  isInvalid={Boolean(errors.ingresoMensual)}
+                  selectedKey={form.ingresoMensual || null}
+                  onSelectionChange={(k) => updateField('ingresoMensual', k ? String(k) : '')}
+                >
                   <Label>Ingreso mensual neto (MXN)</Label>
-                  <Input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Ej. 15,000.00"
-                    value={form.ingresoMensual}
-                    onChange={(e) => updateField('ingresoMensual', formatThousandsInput(e.target.value))}
-                  />
-                  {errors.ingresoMensual && <FieldError>{errors.ingresoMensual}</FieldError>}
-                </TextField>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {INGRESO_MENSUAL_OPTIONS.map((op) => (
+                        <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
+                          {op.label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                  {errors.ingresoMensual && <FieldError className="text-xs leading-tight">{errors.ingresoMensual}</FieldError>}
+                </Select>
               </div>
             )}
 

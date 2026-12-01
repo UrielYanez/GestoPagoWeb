@@ -211,6 +211,17 @@ export function TransactionDetailModal({
                   <p className="mt-1 text-[var(--foreground)]">{enrichedTx.mensajeRespuesta}</p>
                 </div>
               )}
+
+              {enrichedTx.leyendaProducto && (
+                <div className="rounded-xl border border-[#FFC93C]/50 bg-[#FFC93C]/10 p-3.5 text-xs">
+                  <span className="block font-bold uppercase tracking-wider text-amber-800 dark:text-[#FFC93C]">
+                    Leyenda e instrucciones del producto
+                  </span>
+                  <p className="mt-1 whitespace-pre-line text-[var(--foreground)]">
+                    {enrichedTx.leyendaProducto}
+                  </p>
+                </div>
+              )}
             </Modal.Body>
 
             <Modal.Footer className="flex flex-wrap gap-2">

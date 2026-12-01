@@ -75,6 +75,7 @@ function buildBatchItemReceipt(
     fechaTransaccion: new Date().toISOString(),
     nombreTitular: session?.nombreCliente,
     correoTitular: session?.correo,
+    leyendaProducto: item.leyendaProducto,
   };
 }
 
@@ -890,6 +891,11 @@ export function PaymentCheckoutPage() {
                           {u.pinGiftCard && (
                             <p className="mt-1.5 rounded bg-[#FFC93C]/20 px-2 py-1 font-mono font-bold">
                               PIN: {u.pinGiftCard}
+                            </p>
+                          )}
+                          {u.leyendaProducto && (
+                            <p className="mt-1.5 whitespace-pre-line rounded-lg border border-[#FFC93C]/40 bg-[#FFC93C]/10 px-2.5 py-1.5 text-[11px] text-[var(--foreground)]">
+                              <strong className="font-semibold">Leyenda:</strong> {u.leyendaProducto}
                             </p>
                           )}
                         </div>

@@ -33,6 +33,7 @@ describe('receiptPdf', () => {
       fechaTransaccion: '2026-11-27T14:30:00',
       nombreTitular: 'Uriel Aguayo',
       correoTitular: 'aguayomar77@gmail.com',
+      leyendaProducto: 'Canjea este código en microsoft.com/redeem antes de 90 días.',
     };
 
     const doc = buildTransactionReceiptPdf(tx);

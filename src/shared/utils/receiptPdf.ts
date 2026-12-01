@@ -237,18 +237,40 @@ export function buildTransactionReceiptPdf(tx: ReceiptPdfData): jsPDF {
   if (tx.estadoTransaccion !== 'RECHAZADA' && tx.mensajeRespuesta) {
     const msgLines = doc.splitTextToSize(tx.mensajeRespuesta, contentW - 10);
     const msgH = 11 + msgLines.length * 4.5;
-    if (y + msgH < pageHeight - 25) {
-      doc.setFillColor(243, 244, 246);
-      doc.setDrawColor(217, 218, 220);
-      doc.roundedRect(marginX, y, contentW, msgH, 2.5, 2.5, 'FD');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(75, 85, 99);
-      doc.text('Mensaje de respuesta:', marginX + 4, y + 5.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(31, 41, 55);
-      doc.text(msgLines, marginX + 4, y + 10.5);
+    if (y + msgH > pageHeight - 25) {
+      doc.addPage();
+      y = 20;
     }
+    doc.setFillColor(243, 244, 246);
+    doc.setDrawColor(217, 218, 220);
+    doc.roundedRect(marginX, y, contentW, msgH, 2.5, 2.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(75, 85, 99);
+    doc.text('Mensaje de respuesta:', marginX + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(31, 41, 55);
+    doc.text(msgLines, marginX + 4, y + 10.5);
+    y += msgH + 5;
+  }
+
+  if (tx.leyendaProducto && tx.leyendaProducto.trim()) {
+    const legendLines = doc.splitTextToSize(tx.leyendaProducto.trim(), contentW - 10);
+    const legendH = 11 + legendLines.length * 4.2;
+    if (y + legendH > pageHeight - 25) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.setFillColor(255, 251, 235);
+    doc.setDrawColor(252, 211, 77);
+    doc.roundedRect(marginX, y, contentW, legendH, 2.5, 2.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(146, 64, 14);
+    doc.text('Leyenda e instrucciones del producto:', marginX + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(43, 45, 49);
+    doc.text(legendLines, marginX + 4, y + 10.5);
   }
 
   doc.setDrawColor(217, 218, 220);

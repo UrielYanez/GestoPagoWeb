@@ -30,6 +30,55 @@ export const PAIS_OPTIONS = [
   { id: 'MEXICO', label: 'México' },
 ] as const;
 
+export const OCUPACION_OPTIONS = [
+  { id: 'Estudiante', label: 'Estudiante' },
+  { id: 'Empleado(a) sector privado', label: 'Empleado(a) sector privado' },
+  { id: 'Empleado(a) sector público', label: 'Empleado(a) sector público' },
+  { id: 'Profesionista independiente / Freelance', label: 'Profesionista independiente / Freelance' },
+  { id: 'Comerciante / Negocio propio', label: 'Comerciante / Negocio propio' },
+  { id: 'Empresario(a)', label: 'Empresario(a)' },
+  { id: 'Docente / Investigador(a)', label: 'Docente / Investigador(a)' },
+  { id: 'Personal de salud', label: 'Personal de salud' },
+  { id: 'Ingeniero(a) / Tecnología', label: 'Ingeniero(a) / Tecnología' },
+  { id: 'Técnico / Oficio especializado', label: 'Técnico / Oficio especializado' },
+  { id: 'Hogar', label: 'Hogar' },
+  { id: 'Jubilado(a) / Pensionado(a)', label: 'Jubilado(a) / Pensionado(a)' },
+  { id: 'Otro', label: 'Otro' },
+] as const;
+
+export interface IncomeRangeOption {
+  id: string;
+  label: string;
+  min: number;
+  max: number | null;
+}
+
+export const INGRESO_MENSUAL_OPTIONS: readonly IncomeRangeOption[] = [
+  { id: '5000', label: 'Menos de $5,000 MXN', min: 0, max: 5000 },
+  { id: '10000', label: '$5,001 a $10,000 MXN', min: 5000.01, max: 10000 },
+  { id: '15000', label: '$10,001 a $20,000 MXN', min: 10000.01, max: 20000 },
+  { id: '27500', label: '$20,001 a $35,000 MXN', min: 20000.01, max: 35000 },
+  { id: '42500', label: '$35,001 a $50,000 MXN', min: 35000.01, max: 50000 },
+  { id: '65000', label: '$50,001 a $80,000 MXN', min: 50000.01, max: 80000 },
+  { id: '100000', label: 'Más de $80,000 MXN', min: 80000.01, max: null },
+] as const;
+
+export function resolveIngresoMensualRangeId(amount?: number | string | null): string {
+  if (amount === undefined || amount === null || amount === '') return '';
+  const num = typeof amount === 'string' ? Number(amount.replace(/,/g, '').trim()) : amount;
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const found = INGRESO_MENSUAL_OPTIONS.find(
+    (opt) => num >= opt.min && (opt.max === null || num <= opt.max)
+  );
+  return found ? found.id : INGRESO_MENSUAL_OPTIONS[INGRESO_MENSUAL_OPTIONS.length - 1].id;
+}
+
+export function formatIngresoMensualRange(amount?: number | null): string {
+  const id = resolveIngresoMensualRangeId(amount);
+  const found = INGRESO_MENSUAL_OPTIONS.find((opt) => opt.id === id);
+  return found ? found.label : '—';
+}
+
 export const ESTATUS_CUENTA_OPTIONS = [
   { id: 'ACTIVA', label: 'Activa' },
   { id: 'INACTIVA', label: 'Inactiva' },
@@ -132,84 +181,94 @@ export function stripEmptyOptionals<T extends Record<string, unknown>>(obj: T): 
 export function validateRequiredName(value: string, label: string): string | null {
   const v = value.trim();
   if (!v) return `${label} es obligatorio.`;
-  if (v.length < 2 || v.length > 50) return `${label} debe tener entre 2 y 50 caracteres.`;
-  if (!REGEX_LETRAS.test(v)) return `${label} solo puede contener letras y espacios.`;
+  if (!REGEX_LETRAS.test(v)) return `${label}: solo letras y espacios.`;
+  if (v.length < 3 || v.length > 50) return `${label}: mínimo 3 caracteres (máx. 50).`;
   return null;
 }
 
 export function validateOptionalName(value: string | undefined, label: string): string | null {
   if (!value || !value.trim()) return null;
   const v = value.trim();
-  if (v.length > 50) return `${label} no puede exceder los 50 caracteres.`;
-  if (!REGEX_LETRAS.test(v)) return `${label} solo puede contener letras y espacios.`;
+  if (!REGEX_LETRAS.test(v)) return `${label}: solo letras y espacios.`;
+  if (v.length < 3 || v.length > 50) return `${label}: mínimo 3 caracteres si se ingresa.`;
   return null;
 }
 
 export function validateBirthDateAdult(dateStr: string): string | null {
   const v = dateStr.trim();
-  if (!v) return 'La fecha de nacimiento es obligatoria.';
+  if (!v) return 'Ingresa tu fecha de nacimiento.';
   const parts = v.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return 'Formato de fecha inválido.';
   const [y, m, d] = parts;
   const birth = new Date(y, m - 1, d);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  if (birth >= today) return 'La fecha de nacimiento debe ser en el pasado.';
+  if (birth >= today) return 'Debe ser una fecha pasada.';
   let age = today.getFullYear() - birth.getFullYear();
   const monthDiff = today.getMonth() - birth.getMonth();
   if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
     age--;
   }
-  if (age < 18) return 'Debes ser mayor de edad (18 años o más).';
+  if (age < 18) return 'Debes ser mayor de edad (+18 años).';
   return null;
 }
 
 export function validateCurp(value: string): string | null {
   const v = value.trim().toUpperCase();
-  if (!v) return 'La CURP es obligatoria.';
-  if (!REGEX_CURP.test(v)) return 'El formato de la CURP es inválido (18 caracteres oficiales).';
+  if (!v) return 'La CURP es obligatoria (18 caracteres).';
+  if (v.length < 18) return `CURP incompleta (${v.length}/18 caracteres).`;
+  if (!REGEX_CURP.test(v)) return 'Estructura de CURP oficial inválida.';
   return null;
 }
 
 export function validateRfc(value: string): string | null {
   const v = value.trim().toUpperCase();
-  if (!v) return 'El RFC es obligatorio.';
-  if (!REGEX_RFC.test(v)) return 'El formato del RFC es inválido (12 o 13 caracteres).';
+  if (!v) return 'El RFC es obligatorio (12 o 13 caracteres).';
+  if (v.length < 12) return `RFC incompleto (${v.length}/13 caracteres).`;
+  if (!REGEX_RFC.test(v)) return 'Estructura de RFC con homoclave inválida.';
   return null;
 }
 
 export function validateEmail(value: string): string | null {
   const v = value.trim();
   if (!v) return 'El correo electrónico es obligatorio.';
-  if (v.length > 100) return 'El correo no puede exceder los 100 caracteres.';
-  if (!REGEX_EMAIL.test(v)) return 'Debe tener un formato de correo electrónico válido.';
+  if (v.length > 100) return 'Máximo 100 caracteres.';
+  if (!REGEX_EMAIL.test(v)) return 'Ingresa un correo válido (ej. usuario@gmail.com).';
   return null;
 }
 
 export function validatePassword(value: string): string | null {
   if (!value) return 'La contraseña es obligatoria.';
   if (!REGEX_PASSWORD.test(value)) {
-    return 'Mínimo 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial (@#$%^&+=!_-).';
+    return 'Debe cumplir las 5 reglas de seguridad abajo.';
   }
   return null;
 }
 
 export function validatePhone10(value: string, required = true): string | null {
   const v = value.trim();
-  if (!v) return required ? 'El teléfono móvil es obligatorio.' : null;
-  if (!REGEX_TELEFONO_10.test(v)) return 'El teléfono debe contener exactamente 10 dígitos numéricos.';
+  if (!v) return required ? 'El teléfono es obligatorio (10 dígitos).' : null;
+  if (v.length < 10 || !REGEX_TELEFONO_10.test(v)) {
+    return `Teléfono incompleto (${v.length}/10 dígitos).`;
+  }
   return null;
 }
 
 export function validateCodigoPostal(value: string): string | null {
   const v = value.trim();
-  if (!v) return 'El código postal es obligatorio.';
-  if (!REGEX_CP_5.test(v)) return 'El código postal debe contener exactamente 5 dígitos.';
+  if (!v) return 'El código postal es obligatorio (5 dígitos).';
+  if (v.length < 5 || !REGEX_CP_5.test(v)) {
+    return `Código postal incompleto (${v.length}/5 dígitos).`;
+  }
   return null;
 }
 
-export function validateRequiredText(value: string, label: string): string | null {
-  if (!value.trim()) return `${label} es obligatorio.`;
+export function validateRequiredText(value: string, label: string, minLength = 1): string | null {
+  const v = value.trim();
+  if (!v) return `${label} es obligatorio.`;
+  if (minLength > 1 && v.length < minLength) {
+    return `${label}: mínimo ${minLength} caracteres.`;
+  }
   return null;
 }
 
@@ -282,40 +341,96 @@ export interface RegisterFormInput {
   ingresoMensual: string;
 }
 
+export function validateRegisterField(
+  field: keyof RegisterFormInput,
+  input: RegisterFormInput
+): string | null {
+  switch (field) {
+    case 'nombre':
+      return validateRequiredName(input.nombre, 'El nombre');
+    case 'segundoNombre':
+      return validateOptionalName(input.segundoNombre, 'El segundo nombre');
+    case 'apellidoPaterno':
+      return validateRequiredName(input.apellidoPaterno, 'El apellido paterno');
+    case 'apellidoMaterno':
+      return validateRequiredName(input.apellidoMaterno, 'El apellido materno');
+    case 'fechaNacimiento':
+      return validateBirthDateAdult(input.fechaNacimiento);
+    case 'curp':
+      return validateCurp(input.curp);
+    case 'rfc':
+      return validateRfc(input.rfc);
+    case 'sexo':
+      return validateRequiredText(input.sexo, 'El sexo');
+    case 'estadoCivil':
+      return validateRequiredText(input.estadoCivil, 'El estado civil');
+    case 'correoElectronico':
+      return validateEmail(input.correoElectronico);
+    case 'password':
+      return validatePassword(input.password);
+    case 'confirmPassword':
+      if (!input.confirmPassword) return 'Confirma tu contraseña.';
+      return input.password !== input.confirmPassword ? 'Las contraseñas no coinciden.' : null;
+    case 'telefonoMovil':
+      return validatePhone10(input.telefonoMovil, true);
+    case 'telefonoAlternativo':
+      return validatePhone10(input.telefonoAlternativo || '', false);
+    case 'calle':
+      return validateRequiredText(input.calle, 'La calle', 3);
+    case 'numeroExterior':
+      return validateRequiredText(input.numeroExterior, 'El número exterior');
+    case 'codigoPostal':
+      return validateCodigoPostal(input.codigoPostal);
+    case 'colonia':
+      return validateRequiredText(input.colonia, 'La colonia');
+    case 'municipio':
+      return validateRequiredText(input.municipio, 'El municipio');
+    case 'estado':
+      return validateRequiredText(input.estado, 'El estado');
+    case 'ocupacion':
+      return validateRequiredText(input.ocupacion, 'La ocupación');
+    case 'empresa':
+      return validateRequiredText(input.empresa, 'La empresa', 2);
+    case 'ingresoMensual':
+      return validatePositiveNumber(input.ingresoMensual, 'El rango de ingreso mensual');
+    default:
+      return null;
+  }
+}
+
 export function validateRegisterForm(input: RegisterFormInput): ValidationErrors {
   const errors: ValidationErrors = {};
-  const assign = (field: string, msg: string | null) => {
+  const fields: Array<keyof RegisterFormInput> = [
+    'nombre',
+    'segundoNombre',
+    'apellidoPaterno',
+    'apellidoMaterno',
+    'fechaNacimiento',
+    'curp',
+    'rfc',
+    'sexo',
+    'estadoCivil',
+    'correoElectronico',
+    'password',
+    'telefonoMovil',
+    'telefonoAlternativo',
+    'calle',
+    'numeroExterior',
+    'codigoPostal',
+    'colonia',
+    'municipio',
+    'estado',
+    'ocupacion',
+    'empresa',
+    'ingresoMensual',
+  ];
+  for (const field of fields) {
+    const msg = validateRegisterField(field, input);
     if (msg) errors[field] = msg;
-  };
-
-  assign('nombre', validateRequiredName(input.nombre, 'El nombre'));
-  assign('segundoNombre', validateOptionalName(input.segundoNombre, 'El segundo nombre'));
-  assign('apellidoPaterno', validateRequiredName(input.apellidoPaterno, 'El apellido paterno'));
-  assign('apellidoMaterno', validateRequiredName(input.apellidoMaterno, 'El apellido materno'));
-  assign('fechaNacimiento', validateBirthDateAdult(input.fechaNacimiento));
-  assign('curp', validateCurp(input.curp));
-  assign('rfc', validateRfc(input.rfc));
-  assign('sexo', validateRequiredText(input.sexo, 'El sexo'));
-  assign('nacionalidad', validateRequiredText(input.nacionalidad, 'La nacionalidad'));
-  assign('estadoCivil', validateRequiredText(input.estadoCivil, 'El estado civil'));
-  assign('correoElectronico', validateEmail(input.correoElectronico));
-  assign('password', validatePassword(input.password));
+  }
   if (input.confirmPassword !== undefined && input.password !== input.confirmPassword) {
     errors.confirmPassword = 'Las contraseñas no coinciden.';
   }
-  assign('telefonoMovil', validatePhone10(input.telefonoMovil, true));
-  assign('telefonoAlternativo', validatePhone10(input.telefonoAlternativo || '', false));
-  assign('calle', validateRequiredText(input.calle, 'La calle'));
-  assign('numeroExterior', validateRequiredText(input.numeroExterior, 'El número exterior'));
-  assign('codigoPostal', validateCodigoPostal(input.codigoPostal));
-  assign('colonia', validateRequiredText(input.colonia, 'La colonia'));
-  assign('municipio', validateRequiredText(input.municipio, 'El municipio'));
-  assign('estado', validateRequiredText(input.estado, 'El estado'));
-  assign('pais', validateRequiredText(input.pais, 'El país'));
-  assign('ocupacion', validateRequiredText(input.ocupacion, 'La ocupación'));
-  assign('empresa', validateRequiredText(input.empresa, 'La empresa'));
-  assign('ingresoMensual', validatePositiveNumber(input.ingresoMensual, 'El ingreso mensual'));
-
   return errors;
 }
 
@@ -339,27 +454,72 @@ export interface ProfileFormInput {
   estado: string;
 }
 
+export function validateProfileField(
+  field: keyof ProfileFormInput,
+  input: ProfileFormInput
+): string | null {
+  switch (field) {
+    case 'nombre':
+      return validateRequiredName(input.nombre, 'El nombre');
+    case 'segundoNombre':
+      return validateOptionalName(input.segundoNombre, 'El segundo nombre');
+    case 'apellidoPaterno':
+      return validateRequiredName(input.apellidoPaterno, 'El apellido paterno');
+    case 'apellidoMaterno':
+      return validateRequiredName(input.apellidoMaterno, 'El apellido materno');
+    case 'correoElectronico':
+      return validateEmail(input.correoElectronico);
+    case 'telefonoMovil':
+      return validatePhone10(input.telefonoMovil, true);
+    case 'telefonoAlternativo':
+      return validatePhone10(input.telefonoAlternativo || '', false);
+    case 'ocupacion':
+      return validateRequiredText(input.ocupacion, 'La ocupación');
+    case 'empresa':
+      return validateRequiredText(input.empresa, 'La empresa', 2);
+    case 'ingresoMensual':
+      return validatePositiveNumber(input.ingresoMensual, 'El rango de ingreso mensual');
+    case 'calle':
+      return validateRequiredText(input.calle, 'La calle', 3);
+    case 'numeroExterior':
+      return validateRequiredText(input.numeroExterior, 'El número exterior');
+    case 'codigoPostal':
+      return validateCodigoPostal(input.codigoPostal);
+    case 'colonia':
+      return validateRequiredText(input.colonia, 'La colonia');
+    case 'municipio':
+      return validateRequiredText(input.municipio, 'El municipio');
+    case 'estado':
+      return validateRequiredText(input.estado, 'El estado');
+    default:
+      return null;
+  }
+}
+
 export function validateProfileForm(input: ProfileFormInput): ValidationErrors {
   const errors: ValidationErrors = {};
-  const assign = (field: string, msg: string | null) => {
+  const fields: Array<keyof ProfileFormInput> = [
+    'nombre',
+    'segundoNombre',
+    'apellidoPaterno',
+    'apellidoMaterno',
+    'correoElectronico',
+    'telefonoMovil',
+    'telefonoAlternativo',
+    'ocupacion',
+    'empresa',
+    'ingresoMensual',
+    'calle',
+    'numeroExterior',
+    'codigoPostal',
+    'colonia',
+    'municipio',
+    'estado',
+  ];
+  for (const field of fields) {
+    const msg = validateProfileField(field, input);
     if (msg) errors[field] = msg;
-  };
-  assign('nombre', validateRequiredName(input.nombre, 'El nombre'));
-  assign('segundoNombre', validateOptionalName(input.segundoNombre, 'El segundo nombre'));
-  assign('apellidoPaterno', validateRequiredName(input.apellidoPaterno, 'El apellido paterno'));
-  assign('apellidoMaterno', validateRequiredName(input.apellidoMaterno, 'El apellido materno'));
-  assign('correoElectronico', validateEmail(input.correoElectronico));
-  assign('telefonoMovil', validatePhone10(input.telefonoMovil, true));
-  assign('telefonoAlternativo', validatePhone10(input.telefonoAlternativo || '', false));
-  assign('ocupacion', validateRequiredText(input.ocupacion, 'La ocupación'));
-  assign('empresa', validateRequiredText(input.empresa, 'La empresa'));
-  assign('ingresoMensual', validatePositiveNumber(input.ingresoMensual, 'El ingreso mensual'));
-  assign('calle', validateRequiredText(input.calle, 'La calle'));
-  assign('numeroExterior', validateRequiredText(input.numeroExterior, 'El número exterior'));
-  assign('codigoPostal', validateCodigoPostal(input.codigoPostal));
-  assign('colonia', validateRequiredText(input.colonia, 'La colonia'));
-  assign('municipio', validateRequiredText(input.municipio, 'El municipio'));
-  assign('estado', validateRequiredText(input.estado, 'El estado'));
+  }
   return errors;
 }
 

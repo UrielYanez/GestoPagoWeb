@@ -16,6 +16,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { extractApiError } from '@/core/http/apiClient';
 import {
+  INGRESO_MENSUAL_OPTIONS,
+  OCUPACION_OPTIONS,
+  formatIngresoMensualRange,
+  resolveIngresoMensualRangeId,
   stripEmptyOptionals,
   validateProfileForm,
   type ProfileFormInput,
@@ -28,7 +32,7 @@ import { EmptyState } from '@/shared/components/EmptyState';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import type { ClienteResponseDto } from '@/shared/types/api';
-import { formatCurrency, formatDateOnly, formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
+import { formatCurrency, formatDateOnly, parseFormattedNumber } from '@/shared/utils/format';
 
 export function AdminClientsPage() {
   const navigate = useNavigate();
@@ -108,7 +112,7 @@ export function AdminClientsPage() {
       telefonoAlternativo: c.telefonoAlternativo || '',
       ocupacion: c.ocupacion || '',
       empresa: c.empresa || '',
-      ingresoMensual: c.ingresoMensual ? formatThousandsInput(String(c.ingresoMensual)) : '',
+      ingresoMensual: resolveIngresoMensualRangeId(c.ingresoMensual),
       calle: c.calle || '',
       numeroExterior: c.numeroExterior || '',
       numeroInterior: c.numeroInterior || '',
@@ -445,7 +449,7 @@ export function AdminClientsPage() {
                     <div>
                       <p className="text-xs text-[var(--muted)]">Laboral</p>
                       <p>{detailTarget.ocupacion} en {detailTarget.empresa}</p>
-                      <p className="text-xs font-semibold">Ingreso: {formatCurrency(detailTarget.ingresoMensual)}</p>
+                      <p className="text-xs font-semibold">Ingreso: {formatIngresoMensualRange(detailTarget.ingresoMensual)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-[var(--muted)]">Domicilio</p>
@@ -571,21 +575,60 @@ export function AdminClientsPage() {
                         <Input maxLength={10} value={form.telefonoAlternativo || ''} onChange={(e) => setForm((p) => p && { ...p, telefonoAlternativo: e.target.value.replace(/\D/g, '').slice(0, 10) })} />
                         {errors.telefonoAlternativo && <FieldError>{errors.telefonoAlternativo}</FieldError>}
                       </TextField>
-                      <TextField isRequired isInvalid={Boolean(errors.ocupacion)} variant="secondary">
+                      <Select
+                        isRequired
+                        fullWidth
+                        placeholder="Selecciona ocupación"
+                        variant="secondary"
+                        isInvalid={Boolean(errors.ocupacion)}
+                        selectedKey={form.ocupacion || null}
+                        onSelectionChange={(k) => setForm((p) => p && { ...p, ocupacion: k ? String(k) : '' })}
+                      >
                         <Label>Ocupación</Label>
-                        <Input value={form.ocupacion} onChange={(e) => setForm((p) => p && { ...p, ocupacion: e.target.value })} />
+                        <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                        <Select.Popover>
+                          <ListBox>
+                            {(form.ocupacion && !OCUPACION_OPTIONS.some((op) => op.id === form.ocupacion)
+                              ? [{ id: form.ocupacion, label: form.ocupacion }, ...OCUPACION_OPTIONS]
+                              : OCUPACION_OPTIONS
+                            ).map((op) => (
+                              <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
+                                {op.label}
+                                <ListBox.ItemIndicator />
+                              </ListBox.Item>
+                            ))}
+                          </ListBox>
+                        </Select.Popover>
                         {errors.ocupacion && <FieldError>{errors.ocupacion}</FieldError>}
-                      </TextField>
+                      </Select>
                       <TextField isRequired isInvalid={Boolean(errors.empresa)} variant="secondary">
                         <Label>Empresa</Label>
                         <Input value={form.empresa} onChange={(e) => setForm((p) => p && { ...p, empresa: e.target.value })} />
                         {errors.empresa && <FieldError>{errors.empresa}</FieldError>}
                       </TextField>
-                      <TextField isRequired isInvalid={Boolean(errors.ingresoMensual)} variant="secondary">
+                      <Select
+                        isRequired
+                        fullWidth
+                        placeholder="Selecciona rango"
+                        variant="secondary"
+                        isInvalid={Boolean(errors.ingresoMensual)}
+                        selectedKey={form.ingresoMensual || null}
+                        onSelectionChange={(k) => setForm((p) => p && { ...p, ingresoMensual: k ? String(k) : '' })}
+                      >
                         <Label>Ingreso mensual (MXN)</Label>
-                        <Input type="text" inputMode="decimal" placeholder="Ej. 15,000.00" value={form.ingresoMensual} onChange={(e) => setForm((p) => p && { ...p, ingresoMensual: formatThousandsInput(e.target.value) })} />
+                        <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                        <Select.Popover>
+                          <ListBox>
+                            {INGRESO_MENSUAL_OPTIONS.map((op) => (
+                              <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
+                                {op.label}
+                                <ListBox.ItemIndicator />
+                              </ListBox.Item>
+                            ))}
+                          </ListBox>
+                        </Select.Popover>
                         {errors.ingresoMensual && <FieldError>{errors.ingresoMensual}</FieldError>}
-                      </TextField>
+                      </Select>
                       <TextField isRequired isInvalid={Boolean(errors.calle)} variant="secondary">
                         <Label>Calle</Label>
                         <Input value={form.calle} onChange={(e) => setForm((p) => p && { ...p, calle: e.target.value })} />

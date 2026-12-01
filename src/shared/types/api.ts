@@ -142,6 +142,7 @@ export interface ComprobantePagoResponseDto {
   fechaTransaccion: string;
   correoTitular?: string;
   nombreTitular?: string;
+  leyendaProducto?: string;
 }
 
 export interface ResultadoItemCarritoDto {
@@ -156,6 +157,7 @@ export interface ResultadoItemCarritoDto {
   pinGiftCard?: string;
   mensaje: string;
   reembolsado: boolean;
+  leyendaProducto?: string;
 }
 
 export interface ResultadoCarritoPagoResponseDto {

@@ -30,8 +30,8 @@ import { useAuth } from '@/core/auth/AuthContext';
 import { extractApiError } from '@/core/http/apiClient';
 import {
   ESTADO_CIVIL_OPTIONS,
-  NACIONALIDAD_OPTIONS,
-  PAIS_OPTIONS,
+  INGRESO_MENSUAL_OPTIONS,
+  OCUPACION_OPTIONS,
   ROL_OPTIONS,
   SEXO_OPTIONS,
   stripEmptyOptionals,
@@ -49,7 +49,7 @@ import { EmptyState } from '@/shared/components/EmptyState';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import type { RolUsuario, UsuarioResponseDto } from '@/shared/types/api';
-import { formatDateTime, formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
+import { formatDateTime, parseFormattedNumber } from '@/shared/utils/format';
 
 const INITIAL_CLIENT_FORM: RegisterFormInput = {
   nombre: '',
@@ -844,15 +844,6 @@ export function AdminUsersPage() {
                         </ListBox>
                       </Select.Popover>
                     </Select>
-                    <Select fullWidth variant="secondary" selectedKey={clientForm.nacionalidad} onSelectionChange={(k) => setClientForm((p) => ({ ...p, nacionalidad: String(k || 'MEXICANA') }))}>
-                      <Label>Nacionalidad</Label>
-                      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                      <Select.Popover>
-                        <ListBox>
-                          {NACIONALIDAD_OPTIONS.map((o) => <ListBox.Item key={o.id} id={o.id} textValue={o.label}>{o.label}<ListBox.ItemIndicator /></ListBox.Item>)}
-                        </ListBox>
-                      </Select.Popover>
-                    </Select>
                     <Select fullWidth variant="secondary" selectedKey={clientForm.estadoCivil} onSelectionChange={(k) => setClientForm((p) => ({ ...p, estadoCivil: String(k || 'SOLTERO') }))}>
                       <Label>Estado civil</Label>
                       <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
@@ -887,21 +878,47 @@ export function AdminUsersPage() {
                       <Input maxLength={10} value={clientForm.telefonoAlternativo || ''} onChange={(e) => setClientForm((p) => ({ ...p, telefonoAlternativo: e.target.value.replace(/\D/g, '').slice(0, 10) }))} />
                       {clientErrors.telefonoAlternativo && <FieldError>{clientErrors.telefonoAlternativo}</FieldError>}
                     </TextField>
-                    <TextField isRequired isInvalid={Boolean(clientErrors.ocupacion)} variant="secondary">
+                    <Select
+                      isRequired
+                      fullWidth
+                      placeholder="Selecciona ocupación"
+                      variant="secondary"
+                      isInvalid={Boolean(clientErrors.ocupacion)}
+                      selectedKey={clientForm.ocupacion || null}
+                      onSelectionChange={(k) => setClientForm((p) => ({ ...p, ocupacion: k ? String(k) : '' }))}
+                    >
                       <Label>Ocupación</Label>
-                      <Input value={clientForm.ocupacion} onChange={(e) => setClientForm((p) => ({ ...p, ocupacion: e.target.value }))} />
+                      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {OCUPACION_OPTIONS.map((o) => <ListBox.Item key={o.id} id={o.id} textValue={o.label}>{o.label}<ListBox.ItemIndicator /></ListBox.Item>)}
+                        </ListBox>
+                      </Select.Popover>
                       {clientErrors.ocupacion && <FieldError>{clientErrors.ocupacion}</FieldError>}
-                    </TextField>
+                    </Select>
                     <TextField isRequired isInvalid={Boolean(clientErrors.empresa)} variant="secondary">
                       <Label>Empresa</Label>
                       <Input value={clientForm.empresa} onChange={(e) => setClientForm((p) => ({ ...p, empresa: e.target.value }))} />
                       {clientErrors.empresa && <FieldError>{clientErrors.empresa}</FieldError>}
                     </TextField>
-                    <TextField isRequired isInvalid={Boolean(clientErrors.ingresoMensual)} variant="secondary">
+                    <Select
+                      isRequired
+                      fullWidth
+                      placeholder="Selecciona rango"
+                      variant="secondary"
+                      isInvalid={Boolean(clientErrors.ingresoMensual)}
+                      selectedKey={clientForm.ingresoMensual || null}
+                      onSelectionChange={(k) => setClientForm((p) => ({ ...p, ingresoMensual: k ? String(k) : '' }))}
+                    >
                       <Label>Ingreso mensual (MXN)</Label>
-                      <Input type="text" inputMode="decimal" placeholder="Ej. 15,000.00" value={clientForm.ingresoMensual} onChange={(e) => setClientForm((p) => ({ ...p, ingresoMensual: formatThousandsInput(e.target.value) }))} />
+                      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {INGRESO_MENSUAL_OPTIONS.map((o) => <ListBox.Item key={o.id} id={o.id} textValue={o.label}>{o.label}<ListBox.ItemIndicator /></ListBox.Item>)}
+                        </ListBox>
+                      </Select.Popover>
                       {clientErrors.ingresoMensual && <FieldError>{clientErrors.ingresoMensual}</FieldError>}
-                    </TextField>
+                    </Select>
                     <TextField isRequired isInvalid={Boolean(clientErrors.calle)} variant="secondary">
                       <Label>Calle</Label>
                       <Input value={clientForm.calle} onChange={(e) => setClientForm((p) => ({ ...p, calle: e.target.value }))} />
@@ -916,15 +933,6 @@ export function AdminUsersPage() {
                       <Label>Número interior</Label>
                       <Input value={clientForm.numeroInterior || ''} onChange={(e) => setClientForm((p) => ({ ...p, numeroInterior: e.target.value }))} />
                     </TextField>
-                    <Select fullWidth variant="secondary" selectedKey={clientForm.pais} onSelectionChange={(k) => setClientForm((p) => ({ ...p, pais: String(k || 'MEXICO') }))}>
-                      <Label>País</Label>
-                      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                      <Select.Popover>
-                        <ListBox>
-                          {PAIS_OPTIONS.map((o) => <ListBox.Item key={o.id} id={o.id} textValue={o.label}>{o.label}<ListBox.ItemIndicator /></ListBox.Item>)}
-                        </ListBox>
-                      </Select.Popover>
-                    </Select>
                   </div>
                   <CpAddressSelector
                     codigoPostal={clientForm.codigoPostal}
