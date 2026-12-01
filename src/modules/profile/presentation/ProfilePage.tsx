@@ -5,6 +5,8 @@ import {
   FieldError,
   Input,
   Label,
+  ListBox,
+  Select,
   TextField,
   toast,
 } from '@heroui/react';
@@ -14,7 +16,11 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthContext';
 import { extractApiError } from '@/core/http/apiClient';
 import {
+  INGRESO_MENSUAL_OPTIONS,
+  OCUPACION_OPTIONS,
+  resolveIngresoMensualRangeId,
   stripEmptyOptionals,
+  validateProfileField,
   validateProfileForm,
   type ProfileFormInput,
   type ValidationErrors,
@@ -26,7 +32,7 @@ import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { TwoFactorSetupCard } from '@/shared/components/TwoFactorSetupCard';
 import type { ClienteResponseDto } from '@/shared/types/api';
-import { formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
+import { parseFormattedNumber } from '@/shared/utils/format';
 
 export function ProfilePage() {
   const { session, refreshSession, clearLocalSession } = useAuth();
@@ -55,7 +61,7 @@ export function ProfilePage() {
           telefonoAlternativo: c.telefonoAlternativo || '',
           ocupacion: c.ocupacion || '',
           empresa: c.empresa || '',
-          ingresoMensual: c.ingresoMensual ? formatThousandsInput(String(c.ingresoMensual)) : '',
+          ingresoMensual: resolveIngresoMensualRangeId(c.ingresoMensual),
           calle: c.calle || '',
           numeroExterior: c.numeroExterior || '',
           numeroInterior: c.numeroInterior || '',
@@ -124,14 +130,16 @@ export function ProfilePage() {
   }
 
   const updateField = (field: keyof ProfileFormInput, value: string) => {
-    setForm((prev) => (prev ? { ...prev, [field]: value } : prev));
-    if (errors[field]) {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
-    }
+    if (!form) return;
+    const nextForm: ProfileFormInput = { ...form, [field]: value };
+    setForm(nextForm);
+    setErrors((prev) => {
+      const next = { ...prev };
+      const msg = validateProfileField(field, nextForm);
+      if (msg) next[field] = msg;
+      else delete next[field];
+      return next;
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -192,6 +200,11 @@ export function ProfilePage() {
       setSaving(false);
     }
   };
+
+  const ocupacionOptionsForForm =
+    form.ocupacion && !OCUPACION_OPTIONS.some((op) => op.id === form.ocupacion)
+      ? [{ id: form.ocupacion, label: form.ocupacion }, ...OCUPACION_OPTIONS]
+      : OCUPACION_OPTIONS;
 
   return (
     <div className="space-y-6">
@@ -315,29 +328,65 @@ export function ProfilePage() {
                 {errors.telefonoAlternativo && <FieldError>{errors.telefonoAlternativo}</FieldError>}
               </TextField>
 
-              <TextField isRequired isInvalid={Boolean(errors.ocupacion)} variant="secondary">
+              <Select
+                isRequired
+                fullWidth
+                placeholder="Selecciona tu ocupación"
+                variant="secondary"
+                isInvalid={Boolean(errors.ocupacion)}
+                selectedKey={form.ocupacion || null}
+                onSelectionChange={(k) => updateField('ocupacion', k ? String(k) : '')}
+              >
                 <Label>Ocupación</Label>
-                <Input value={form.ocupacion} onChange={(e) => updateField('ocupacion', e.target.value)} />
-                {errors.ocupacion && <FieldError>{errors.ocupacion}</FieldError>}
-              </TextField>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {ocupacionOptionsForForm.map((op) => (
+                      <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
+                        {op.label}
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+                {errors.ocupacion && <FieldError className="text-xs leading-tight">{errors.ocupacion}</FieldError>}
+              </Select>
 
               <TextField isRequired isInvalid={Boolean(errors.empresa)} variant="secondary">
                 <Label>Empresa</Label>
                 <Input value={form.empresa} onChange={(e) => updateField('empresa', e.target.value)} />
-                {errors.empresa && <FieldError>{errors.empresa}</FieldError>}
+                {errors.empresa && <FieldError className="text-xs leading-tight">{errors.empresa}</FieldError>}
               </TextField>
 
-              <TextField isRequired isInvalid={Boolean(errors.ingresoMensual)} variant="secondary">
+              <Select
+                isRequired
+                fullWidth
+                placeholder="Selecciona un rango de ingreso"
+                variant="secondary"
+                isInvalid={Boolean(errors.ingresoMensual)}
+                selectedKey={form.ingresoMensual || null}
+                onSelectionChange={(k) => updateField('ingresoMensual', k ? String(k) : '')}
+              >
                 <Label>Ingreso mensual (MXN)</Label>
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Ej. 15,000.00"
-                  value={form.ingresoMensual}
-                  onChange={(e) => updateField('ingresoMensual', formatThousandsInput(e.target.value))}
-                />
-                {errors.ingresoMensual && <FieldError>{errors.ingresoMensual}</FieldError>}
-              </TextField>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {INGRESO_MENSUAL_OPTIONS.map((op) => (
+                      <ListBox.Item key={op.id} id={op.id} textValue={op.label}>
+                        {op.label}
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+                {errors.ingresoMensual && <FieldError className="text-xs leading-tight">{errors.ingresoMensual}</FieldError>}
+              </Select>
             </div>
 
             <div className="space-y-4 border-t border-[var(--border)] pt-4">

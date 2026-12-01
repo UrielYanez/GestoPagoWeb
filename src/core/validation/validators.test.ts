@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  INGRESO_MENSUAL_OPTIONS,
+  OCUPACION_OPTIONS,
   SEXO_OPTIONS,
+  formatIngresoMensualRange,
   isBlank,
+  resolveIngresoMensualRangeId,
   sanitizePayload,
   stripEmptyOptionals,
   validateBirthDateAdult,
@@ -14,8 +18,10 @@ import {
   validatePhone10,
   validatePositiveNumber,
   validatePriceRange,
+  validateRegisterField,
   validateRequiredName,
   validateRfc,
+  type RegisterFormInput,
 } from '@/core/validation/validators';
 import { formatThousandsInput, parseFormattedNumber } from '@/shared/utils/format';
 
@@ -121,5 +127,50 @@ describe('Validadores 1:1 contra DTOs del backend', () => {
     expect(parseFormattedNumber('1,250,000.75')).toBe(1250000.75);
     expect(validatePositiveNumber('15,500.50', 'El ingreso mensual')).toBeNull();
     expect(validatePositiveNumber('0.00', 'El ingreso mensual')).not.toBeNull();
+  });
+
+  it('valida nombre mínimo 3 caracteres en tiempo real y catálogos de ocupación/ingreso coherentes', () => {
+    expect(validateRequiredName('Al', 'El nombre')).toContain('mínimo 3 caracteres');
+    expect(validateRequiredName('Ana', 'El nombre')).toBeNull();
+
+    const baseForm = {
+      nombre: 'Al',
+      apellidoPaterno: 'López',
+      apellidoMaterno: 'Pérez',
+      fechaNacimiento: '1998-04-10',
+      curp: 'MELC980410',
+      rfc: '',
+      sexo: 'MASCULINO',
+      nacionalidad: 'MEXICANA',
+      estadoCivil: 'SOLTERO',
+      correoElectronico: 'ana@gmail.com',
+      password: 'Password1!',
+      confirmPassword: 'Password1!',
+      telefonoMovil: '5512345678',
+      calle: 'Reforma',
+      numeroExterior: '10',
+      codigoPostal: '03100',
+      colonia: 'Del Valle',
+      municipio: 'Benito Juárez',
+      estado: 'CDMX',
+      pais: 'MEXICO',
+      ocupacion: 'Estudiante',
+      empresa: 'UNAM',
+      ingresoMensual: '15000',
+    } as RegisterFormInput;
+
+    expect(validateRegisterField('nombre', baseForm)).toContain('mínimo 3');
+    expect(validateRegisterField('nombre', { ...baseForm, nombre: 'Ana' })).toBeNull();
+    expect(validateRegisterField('curp', baseForm)).toContain('10/18');
+
+    expect(OCUPACION_OPTIONS.length).toBeGreaterThanOrEqual(10);
+    for (let i = 1; i < INGRESO_MENSUAL_OPTIONS.length; i++) {
+      expect(INGRESO_MENSUAL_OPTIONS[i].min).toBeGreaterThan(
+        INGRESO_MENSUAL_OPTIONS[i - 1].max ?? 0
+      );
+    }
+    expect(resolveIngresoMensualRangeId(15000)).toBe('15000');
+    expect(resolveIngresoMensualRangeId(42500)).toBe('42500');
+    expect(formatIngresoMensualRange(65000)).toBe('$50,001 a $80,000 MXN');
   });
 });
